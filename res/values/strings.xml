@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tap Boost</string>
+    <string name="acc_desc">Floating tap helper. It doubles your taps: a tap inside the blue box sends 2 fast taps at your finger point. It does not read screen content.</string>
+</resources>
