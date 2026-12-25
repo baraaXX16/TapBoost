@@ -20,16 +20,25 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** Shows the floating ON/OFF side button over games. */
+/**
+ * Shows the floating ON/OFF side button over games.
+ * Tap the round button: ON/OFF. Hold it for 1 second: a small menu opens
+ * with - / + for the number of taps (2..20) and an ON/OFF switch.
+ */
 public class BoostService extends Service {
     public static volatile boolean shown = false;
 
     private WindowManager wm;
     private TextView btn;
     private WindowManager.LayoutParams lp;
+    private LinearLayout panel;
+    private WindowManager.LayoutParams plp;
+    private TextView txtCount;
+    private TextView txtSwitch;
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int size, screenW, screenH;
@@ -37,7 +46,19 @@ public class BoostService extends Service {
     private float downRawX, downRawY;
     private int downX, downY;
     private boolean moved;
+    private boolean longFired;
     private long lastTapAt;
+    private long lastPanelTapAt;
+
+    private final Runnable longPress = new Runnable() {
+        @Override
+        public void run() {
+            if (!moved && btn != null) {
+                longFired = true;
+                openMenu();
+            }
+        }
+    };
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -46,9 +67,11 @@ public class BoostService extends Service {
             if (dm.widthPixels != screenW || dm.heightPixels != screenH) {
                 screenW = dm.widthPixels;
                 screenH = dm.heightPixels;
+                closeMenu();
                 place();
             }
             paint();
+            if (panel != null) updatePanel();
             handler.postDelayed(this, 250);
         }
     };
@@ -81,13 +104,17 @@ public class BoostService extends Service {
         Notification.Builder b = new Notification.Builder(this, id);
         b.setSmallIcon(android.R.drawable.ic_menu_compass);
         b.setContentTitle("Tap Boost");
-        b.setContentText("Side button is shown. Tap it to turn ON or OFF.");
+        b.setContentText("Side button is shown. Tap it to turn ON or OFF. Hold it for the menu.");
         b.setOngoing(true);
         return b.build();
     }
 
     private int dp(int v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
+    }
+
+    private int taps() {
+        return clamp(prefs.getInt("taps", Middleman.TAPS_MIN), Middleman.TAPS_MIN, Middleman.TAPS_MAX);
     }
 
     private void addButton() {
@@ -121,11 +148,16 @@ public class BoostService extends Service {
                         downX = lp.x;
                         downY = lp.y;
                         moved = false;
+                        longFired = false;
+                        handler.postDelayed(longPress, 1000);
                         return true;
                     case MotionEvent.ACTION_MOVE: {
                         int dx = (int) (e.getRawX() - downRawX);
                         int dy = (int) (e.getRawY() - downRawY);
-                        if (Math.abs(dx) > dp(6) || Math.abs(dy) > dp(6)) moved = true;
+                        if (Math.abs(dx) > dp(6) || Math.abs(dy) > dp(6)) {
+                            moved = true;
+                            handler.removeCallbacks(longPress);
+                        }
                         if (moved) {
                             lp.x = clamp(downX + dx, 0, screenW - size);
                             lp.y = clamp(downY + dy, 0, screenH - size);
@@ -135,8 +167,12 @@ public class BoostService extends Service {
                     }
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
+                        handler.removeCallbacks(longPress);
                         if (moved) {
                             prefs.edit().putFloat("btnY", lp.y / (float) Math.max(1, screenH - size)).apply();
+                        } else if (longFired) {
+                            // The menu was opened by this hold. Do not toggle on release.
+                            longFired = false;
                         } else if (e.getActionMasked() == MotionEvent.ACTION_UP) {
                             // The middleman doubles a tap on this button too, so ignore fast second taps.
                             long now = System.currentTimeMillis();
@@ -208,9 +244,184 @@ public class BoostService extends Service {
         paint();
     }
 
+    // ---- menu (hold the round button) ----
+
+    private TextView mkText(String text, int textSp, int color) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
+        tv.setTextColor(color);
+        tv.setGravity(Gravity.CENTER);
+        return tv;
+    }
+
+    private GradientDrawable rounded(int color, int radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setCornerRadius(dp(radiusDp));
+        d.setColor(color);
+        return d;
+    }
+
+    private TextView mkButton(String text, int bgColor, int textSp) {
+        final TextView tv = mkText(text, textSp, Color.WHITE);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setBackground(rounded(bgColor, 12));
+        tv.setClickable(true);
+        return tv;
+    }
+
+    private boolean panelTapOk() {
+        long now = System.currentTimeMillis();
+        if (now - lastPanelTapAt < 180) return false;
+        lastPanelTapAt = now;
+        return true;
+    }
+
+    private void openMenu() {
+        if (panel != null) {
+            updatePanel();
+            return;
+        }
+        int panelW = dp(220);
+        panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12), dp(10), dp(12), dp(12));
+        panel.setBackground(rounded(Color.parseColor("#EE1B1B22"), 18));
+        panel.setElevation(dp(8));
+        panel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+            }
+        });
+
+        TextView title = mkText("Tap Boost", 13, Color.parseColor("#B0B0B8"));
+        panel.addView(title, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(26)));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView minus = mkButton("\u2212", Color.parseColor("#3A3A46"), 24);
+        minus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!panelTapOk()) return;
+                changeTaps(-1);
+            }
+        });
+        row.addView(minus, new LinearLayout.LayoutParams(dp(58), dp(52)));
+
+        txtCount = mkText("", 18, Color.WHITE);
+        txtCount.setTypeface(Typeface.DEFAULT_BOLD);
+        row.addView(txtCount, new LinearLayout.LayoutParams(0, dp(52), 1f));
+
+        TextView plus = mkButton("+", Color.parseColor("#3A3A46"), 24);
+        plus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!panelTapOk()) return;
+                changeTaps(1);
+            }
+        });
+        row.addView(plus, new LinearLayout.LayoutParams(dp(58), dp(52)));
+        panel.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
+
+        txtSwitch = mkButton("", Color.parseColor("#55555E"), 16);
+        txtSwitch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!panelTapOk()) return;
+                toggle();
+                updatePanel();
+            }
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
+        slp.topMargin = dp(10);
+        panel.addView(txtSwitch, slp);
+
+        TextView note = mkText("New number starts when you turn ON.", 11, Color.parseColor("#9A9AA4"));
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(26));
+        nlp.topMargin = dp(6);
+        panel.addView(note, nlp);
+
+        TextView close = mkButton("CLOSE", Color.parseColor("#2F2F3A"), 13);
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!panelTapOk()) return;
+                closeMenu();
+            }
+        });
+        panel.addView(close, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
+
+        plp = new WindowManager.LayoutParams(panelW, WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        plp.gravity = Gravity.TOP | Gravity.START;
+        plp.x = clamp(lp.x - panelW - dp(10), dp(4), Math.max(dp(4), screenW - panelW - dp(4)));
+        plp.y = clamp(lp.y - dp(30), dp(4), Math.max(dp(4), screenH - dp(240)));
+        wm.addView(panel, plp);
+        updatePanel();
+
+        // Put the panel next to the button once its real height is known.
+        panel.post(new Runnable() {
+            @Override
+            public void run() {
+                if (panel == null) return;
+                int h = panel.getHeight();
+                int ny = clamp(lp.y + (size - h) / 2, dp(4), Math.max(dp(4), screenH - h - dp(4)));
+                if (ny != plp.y) {
+                    plp.y = ny;
+                    try {
+                        wm.updateViewLayout(panel, plp);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        });
+    }
+
+    private void closeMenu() {
+        if (panel != null) {
+            try {
+                wm.removeView(panel);
+            } catch (Throwable ignored) {
+            }
+            panel = null;
+            txtCount = null;
+            txtSwitch = null;
+        }
+    }
+
+    private void changeTaps(int delta) {
+        int v = clamp(taps() + delta, Middleman.TAPS_MIN, Middleman.TAPS_MAX);
+        prefs.edit().putInt("taps", v).apply();
+        TapState.log("Taps per tap set to " + v);
+        updatePanel();
+    }
+
+    private void updatePanel() {
+        if (panel == null || txtCount == null) return;
+        txtCount.setText(taps() + " taps");
+        if (Middleman.on) {
+            txtSwitch.setText("Tap boost: ON");
+            txtSwitch.setBackground(rounded(Color.parseColor("#2E9E4F"), 12));
+        } else if (Middleman.starting) {
+            txtSwitch.setText("Tap boost: starting...");
+            txtSwitch.setBackground(rounded(Color.parseColor("#9A7B1F"), 12));
+        } else {
+            txtSwitch.setText("Tap boost: OFF");
+            txtSwitch.setBackground(rounded(Color.parseColor("#55555E"), 12));
+        }
+    }
+
     @Override
     public void onDestroy() {
         handler.removeCallbacks(tick);
+        handler.removeCallbacks(longPress);
+        closeMenu();
         if (btn != null) {
             try {
                 wm.removeView(btn);

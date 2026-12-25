@@ -33,6 +33,9 @@ Setup (one time):
    works the next time you turn the side button ON.
 5. Open your game. The round button stays on the right side. Tap it once: green
    ON. Tap again: grey OFF. Drag it up or down if it covers a button.
+6. Hold the round button for 1 second: a small menu opens. Use - and + to set the
+   number of taps (2 to 20) and the switch to turn ON or OFF. Tap CLOSE to hide
+   the menu. A new number works the next time you turn ON.
 
 - After a tablet restart Shizuku stops. Start Shizuku again; the permission is
   kept, so the side button works at once.

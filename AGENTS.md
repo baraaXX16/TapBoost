@@ -21,9 +21,12 @@ Two tools do the same job: **each short tap becomes 2 to 20 taps** (default 2,
 camera and the joystick work live, unchanged.
 
 1. **Android app `TapBoost.apk`** - for Shizuku (no PC needed while playing).
-   A round floating side button opens the helper through Shizuku. The app has a
-   "Taps per tap: 2 to 20" slider (pref `taps`, default 2). It is read when the
-   side button turns ON, so a new value works at the next ON.
+   A round floating side button opens the helper through Shizuku. Tap it: ON/OFF.
+   Hold it 1 second: a small menu opens with - / + for the number of taps
+   (2..20) and an ON/OFF switch. The app also has a "Taps per tap: 2 to 20"
+   slider (same pref `taps`, default 2, kept in sync). The value is read when the
+   side button turns ON, so a new value works at the next ON. SHOW / HIDE SIDE
+   BUTTON in the app still show or hide the round button.
 2. **PC program `TapBoostPC.exe`** - for a USB cable + PC (no Shizuku).
    A small always-on-top window with one big ON/OFF button.
 
@@ -71,7 +74,12 @@ same device.
   specialUse) with the round side button (`TYPE_APPLICATION_OVERLAY`). Draggable
   up/down; position saved as a fraction (`btnY`). Taps within 700 ms are ignored
   because the middleman doubles a tap on the button too. ON = green, OFF = grey.
-  `onDestroy` stops the helper.
+  Hold 1 s (`longPress` runnable) opens the menu: a second overlay window
+  (`panel`, `FLAG_NOT_FOCUSABLE`, left of the button) with "-  N taps  +", a
+  "Tap boost: ON/OFF" switch and CLOSE. Panel taps use a 180 ms guard because the
+  middleman doubles those taps too. `-`/`+` write pref `taps` (2..20). The note
+  in the menu says the new number starts at the next ON (no live restart).
+  The menu closes on CLOSE, on rotation, and in `onDestroy` (which stops the helper).
 - `src/com/buffy/tapboost/MainActivity.java` - status (Shizuku running, permission,
   side button, tap boost), buttons OPEN SHIZUKU / ALLOW SHIZUKU / SHOW SIDE
   BUTTON / HIDE SIDE BUTTON, setup text, "Taps per tap" slider 2..20 (pref
@@ -132,9 +140,18 @@ same device.
   The user first asked 2..25, then said 2..20 is fine. If 25 is wanted later,
   the helper needs a rebuild with a higher clamp; there is no ARM compiler on
   the PC, the other agent supplies the binary.
-- The app slider was set to 5 and the log showed `Middleman starting (5 taps,
-  40 ms gap)...` and the helper started. The real count (TEST BOX +5) still
-  needs one real-finger tap by the user.
+- Real fingers through the app: with the slider at 5, the user tapped TEST BOX
+  5 times; the log showed 5 taps per tap (#1-#5, #6-#10, ...). So the app path
+  through Shizuku works with real fingers.
+- Side button menu (Dec 25, tested with adb input on the tablet): hold 1 s opens
+  the panel next to the button; "+" gave `Taps per tap set to 4` and the app
+  slider moved to 4; the panel switch started the helper with
+  `Middleman starting (4 taps, 40 ms gap)...` (tm pid found, `tm: ON for 86400
+  seconds`); the switch again printed `Stop: KILLED`, `tm: OFF. Most fingers seen:
+  0`, `Middleman is off.`; CLOSE hid the panel. A short tap on the round button
+  still toggles ON/OFF. Not yet tested with a real finger hold (only adb swipe).
+  adb note: the round button is at about (1148, 896) when `btnY` is 0.5, but a
+  user drag changes `btnY`; find the circle in a screenshot first.
 
 ## Notes for testing
 

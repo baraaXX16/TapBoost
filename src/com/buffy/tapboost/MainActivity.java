@@ -29,6 +29,9 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private TextView txtStatus;
     private TextView txtLog;
+    private TextView lblTaps;
+    private SeekBar barTaps;
+    private int shownTaps = -1;
     private Button testBox;
     private int testCount = 0;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -120,6 +123,7 @@ public class MainActivity extends Activity {
                 + "2. Come back here and tap ALLOW SHIZUKU. Tap Allow on the Shizuku popup.\n"
                 + "3. Tap SHOW SIDE BUTTON. If Android asks, allow \"Display over other apps\".\n"
                 + "4. Open your game. The round button stays on the right side. Tap it once: it turns ON (green). Tap again: it turns OFF (grey). Drag it up or down if it covers a button.\n"
+                + "5. Hold the round button for 1 second: a small menu opens. Use - and + to set the number of taps (2 to 20) and the switch to turn ON or OFF. Tap CLOSE to hide the menu.\n"
                 + "Every short tap becomes the number of taps you set (2 to 20, default 2) with 40 ms between them. Swipes, camera drags and joystick movement pass through as they are. A new number works the next time you turn the side button ON.\n"
                 + "\nNotes:\n"
                 + "- After a tablet restart Shizuku stops. Start Shizuku again, then the side button works.\n"
@@ -131,13 +135,14 @@ public class MainActivity extends Activity {
         root.addView(step);
 
         // Tap multiplier: 2 to 20 taps per short tap. Read again when the helper starts.
-        final TextView lblTaps = new TextView(this);
+        // The same value can be changed from the menu of the side button (- / +).
+        lblTaps = new TextView(this);
         lblTaps.setTextColor(Color.parseColor("#D8D8DE"));
         lblTaps.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         lblTaps.setPadding(0, dp(4), 0, 0);
         lblTaps.setText("Taps per tap: " + clamp(prefs.getInt("taps", Middleman.TAPS_MIN), Middleman.TAPS_MIN, Middleman.TAPS_MAX));
         root.addView(lblTaps);
-        SeekBar barTaps = new SeekBar(this);
+        barTaps = new SeekBar(this);
         barTaps.setMax(Middleman.TAPS_MAX - Middleman.TAPS_MIN);
         barTaps.setProgress(clamp(prefs.getInt("taps", Middleman.TAPS_MIN), Middleman.TAPS_MIN, Middleman.TAPS_MAX) - Middleman.TAPS_MIN);
         barTaps.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -316,6 +321,13 @@ public class MainActivity extends Activity {
                 : (Middleman.starting ? "starting..." : "OFF"));
         txtStatus.setText(s);
         txtStatus.setTextColor(Color.parseColor(Middleman.on ? "#7FE08F" : (allow ? "#E8E8EE" : "#FFB74D")));
+        // The number can also be changed from the side button menu; keep the slider in sync.
+        int t = clamp(prefs.getInt("taps", Middleman.TAPS_MIN), Middleman.TAPS_MIN, Middleman.TAPS_MAX);
+        if (t != shownTaps) {
+            shownTaps = t;
+            lblTaps.setText("Taps per tap: " + t);
+            if (barTaps.getProgress() != t - Middleman.TAPS_MIN) barTaps.setProgress(t - Middleman.TAPS_MIN);
+        }
         String log = TapState.getLogText();
         txtLog.setText(log.isEmpty() ? "No activity yet." : log);
     }
