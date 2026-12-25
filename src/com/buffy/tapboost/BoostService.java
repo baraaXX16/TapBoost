@@ -38,6 +38,7 @@ public class BoostService extends Service {
     private LinearLayout panel;
     private WindowManager.LayoutParams plp;
     private TextView txtCount;
+    private TextView txtGap;
     private TextView txtSwitch;
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -115,6 +116,10 @@ public class BoostService extends Service {
 
     private int taps() {
         return clamp(prefs.getInt("taps", Middleman.TAPS_MIN), Middleman.TAPS_MIN, Middleman.TAPS_MAX);
+    }
+
+    private int gap() {
+        return clamp(prefs.getInt("gapms", Middleman.GAP_DEFAULT), Middleman.GAP_MIN, Middleman.GAP_MAX);
     }
 
     private void addButton() {
@@ -326,6 +331,37 @@ public class BoostService extends Service {
         row.addView(plus, new LinearLayout.LayoutParams(dp(58), dp(52)));
         panel.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
 
+        LinearLayout row2 = new LinearLayout(this);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+        row2.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView gapMinus = mkButton("\u2212", Color.parseColor("#3A3A46"), 24);
+        gapMinus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!panelTapOk()) return;
+                changeGap(-1);
+            }
+        });
+        row2.addView(gapMinus, new LinearLayout.LayoutParams(dp(58), dp(52)));
+
+        txtGap = mkText("", 14, Color.WHITE);
+        txtGap.setTypeface(Typeface.DEFAULT_BOLD);
+        row2.addView(txtGap, new LinearLayout.LayoutParams(0, dp(52), 1f));
+
+        TextView gapPlus = mkButton("+", Color.parseColor("#3A3A46"), 24);
+        gapPlus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!panelTapOk()) return;
+                changeGap(1);
+            }
+        });
+        row2.addView(gapPlus, new LinearLayout.LayoutParams(dp(58), dp(52)));
+        LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52));
+        r2lp.topMargin = dp(8);
+        panel.addView(row2, r2lp);
+
         txtSwitch = mkButton("", Color.parseColor("#55555E"), 16);
         txtSwitch.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -339,8 +375,8 @@ public class BoostService extends Service {
         slp.topMargin = dp(10);
         panel.addView(txtSwitch, slp);
 
-        TextView note = mkText("New number starts when you turn ON.", 11, Color.parseColor("#9A9AA4"));
-        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(26));
+        TextView note = mkText("New values start at next ON.", 11, Color.parseColor("#9A9AA4"));
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(32));
         nlp.topMargin = dp(6);
         panel.addView(note, nlp);
 
@@ -391,6 +427,7 @@ public class BoostService extends Service {
             }
             panel = null;
             txtCount = null;
+            txtGap = null;
             txtSwitch = null;
         }
     }
@@ -402,9 +439,17 @@ public class BoostService extends Service {
         updatePanel();
     }
 
+    private void changeGap(int steps) {
+        int v = clamp(gap() + steps * Middleman.GAP_STEP, Middleman.GAP_MIN, Middleman.GAP_MAX);
+        prefs.edit().putInt("gapms", v).apply();
+        TapState.log("Gap between taps set to " + v + " ms");
+        updatePanel();
+    }
+
     private void updatePanel() {
         if (panel == null || txtCount == null) return;
         txtCount.setText(taps() + " taps");
+        txtGap.setText(gap() + " ms gap");
         if (Middleman.on) {
             txtSwitch.setText("Tap boost: ON");
             txtSwitch.setBackground(rounded(Color.parseColor("#2E9E4F"), 12));

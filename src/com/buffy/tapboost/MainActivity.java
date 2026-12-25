@@ -31,7 +31,10 @@ public class MainActivity extends Activity {
     private TextView txtLog;
     private TextView lblTaps;
     private SeekBar barTaps;
+    private TextView lblGap;
+    private SeekBar barGap;
     private int shownTaps = -1;
+    private int shownGap = -1;
     private Button testBox;
     private int testCount = 0;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -123,8 +126,8 @@ public class MainActivity extends Activity {
                 + "2. Come back here and tap ALLOW SHIZUKU. Tap Allow on the Shizuku popup.\n"
                 + "3. Tap SHOW SIDE BUTTON. If Android asks, allow \"Display over other apps\".\n"
                 + "4. Open your game. The round button stays on the right side. Tap it once: it turns ON (green). Tap again: it turns OFF (grey). Drag it up or down if it covers a button.\n"
-                + "5. Hold the round button for 1 second: a small menu opens. Use - and + to set the number of taps (2 to 20) and the switch to turn ON or OFF. Tap CLOSE to hide the menu.\n"
-                + "Every short tap becomes the number of taps you set (2 to 20, default 2) with 40 ms between them. Swipes, camera drags and joystick movement pass through as they are. A new number works the next time you turn the side button ON.\n"
+                + "5. Hold the round button for 1 second: a small menu opens. Use - and + to set the number of taps (2 to 20) and the gap in ms (0 to 200, steps of 5), and the switch to turn ON or OFF. Tap CLOSE to hide the menu.\n"
+                + "Every short tap becomes the number of taps you set (2 to 20, default 2) with the gap you set between them (default 40 ms; 40 ms is the tested value for games). Swipes, camera drags and joystick movement pass through as they are. A new number or gap works the next time you turn the side button ON.\n"
                 + "\nNotes:\n"
                 + "- After a tablet restart Shizuku stops. Start Shizuku again, then the side button works.\n"
                 + "- Emergency stop: put 5 fingers on the screen at once. The helper turns off by itself.\n"
@@ -162,6 +165,35 @@ public class MainActivity extends Activity {
             }
         });
         root.addView(barTaps, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
+
+        // Gap between the taps: 0 to 200 ms in steps of 5. Same pref as the side button menu.
+        final TextView lblGap = new TextView(this);
+        this.lblGap = lblGap;
+        lblGap.setTextColor(Color.parseColor("#D8D8DE"));
+        lblGap.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        lblGap.setPadding(0, dp(4), 0, 0);
+        lblGap.setText("Gap between taps: " + clamp(prefs.getInt("gapms", Middleman.GAP_DEFAULT), Middleman.GAP_MIN, Middleman.GAP_MAX) + " ms");
+        root.addView(lblGap);
+        barGap = new SeekBar(this);
+        barGap.setMax((Middleman.GAP_MAX - Middleman.GAP_MIN) / Middleman.GAP_STEP);
+        barGap.setProgress((clamp(prefs.getInt("gapms", Middleman.GAP_DEFAULT), Middleman.GAP_MIN, Middleman.GAP_MAX) - Middleman.GAP_MIN) / Middleman.GAP_STEP);
+        barGap.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                int v = progress * Middleman.GAP_STEP;
+                lblGap.setText("Gap between taps: " + v + " ms");
+                prefs.edit().putInt("gapms", v).apply();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        root.addView(barGap, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
 
         // Test box: tap it with the side button ON. The number must go up by the Taps value.
         testBox = new Button(this);
@@ -235,8 +267,7 @@ public class MainActivity extends Activity {
         root.addView(txtLog);
 
         TextView foot = new TextView(this);
-        foot.setText("Tap Boost uses Shizuku to run its helper with shell rights. It does not need root. Gap between taps: "
-                + Middleman.GAP_MS + " ms. Taps per tap: 2 to 20.");
+        foot.setText("Tap Boost uses Shizuku to run its helper with shell rights. It does not need root. Taps per tap: 2 to 20. Gap between taps: 0 to 200 ms.");
         foot.setTextColor(Color.parseColor("#77777F"));
         foot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         foot.setPadding(0, dp(12), 0, 0);
@@ -327,6 +358,13 @@ public class MainActivity extends Activity {
             shownTaps = t;
             lblTaps.setText("Taps per tap: " + t);
             if (barTaps.getProgress() != t - Middleman.TAPS_MIN) barTaps.setProgress(t - Middleman.TAPS_MIN);
+        }
+        int gap = clamp(prefs.getInt("gapms", Middleman.GAP_DEFAULT), Middleman.GAP_MIN, Middleman.GAP_MAX);
+        if (gap != shownGap) {
+            shownGap = gap;
+            lblGap.setText("Gap between taps: " + gap + " ms");
+            int p = gap / Middleman.GAP_STEP;
+            if (barGap.getProgress() != p) barGap.setProgress(p);
         }
         String log = TapState.getLogText();
         txtLog.setText(log.isEmpty() ? "No activity yet." : log);

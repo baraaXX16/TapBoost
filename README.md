@@ -1,8 +1,9 @@
 # Tap Boost
 
 Non-root tap helper for PvP games on Android. Each short tap becomes 2 to 20 fast
-taps at the same point (default 2, 40 ms apart). A round ON/OFF side button turns
-it on and off. Drags, holds, camera swipes and the joystick work live and unchanged.
+taps at the same point (default 2), with a gap of 0 to 200 ms between them
+(default 40 ms). A round ON/OFF side button turns it on and off. Drags, holds,
+camera swipes and the joystick work live and unchanged.
 
 Two versions, same job:
 
@@ -29,13 +30,14 @@ Setup (one time):
    `adb shell ...` command.
 2. Open Tap Boost, tap ALLOW SHIZUKU, then Allow (choose "Allow all the time").
 3. Tap SHOW SIDE BUTTON. Allow "Display over other apps" if Android asks.
-4. In the app, move the "Taps per tap" slider (2 to 20, default 2). A new number
-   works the next time you turn the side button ON.
+4. In the app, move the "Taps per tap" slider (2 to 20, default 2) and the "Gap
+   between taps" slider (0 to 200 ms, steps of 5, default 40). New values work
+   the next time you turn the side button ON.
 5. Open your game. The round button stays on the right side. Tap it once: green
    ON. Tap again: grey OFF. Drag it up or down if it covers a button.
 6. Hold the round button for 1 second: a small menu opens. Use - and + to set the
-   number of taps (2 to 20) and the switch to turn ON or OFF. Tap CLOSE to hide
-   the menu. A new number works the next time you turn ON.
+   number of taps and the gap in ms, and the switch to turn ON or OFF. Tap CLOSE
+   to hide the menu. New values work the next time you turn ON.
 
 - After a tablet restart Shizuku stops. Start Shizuku again; the permission is
   kept, so the side button works at once.
@@ -66,8 +68,8 @@ them; otherwise the exe uses adb from PATH or next to itself.
 
 ## Limits
 
-- The extra tap needs 40 ms in games. A shorter gap (10 ms) worked in the app
-  TEST BOX but the game ignored it.
+- The extra tap needed 40 ms in the game tested. A shorter gap (10 ms) worked in
+  the app TEST BOX but the game ignored it. 40 ms is still the default.
 - Both tools use the helper for one day. Restart it after that.
 
 Read `AGENTS.md` for the full context, verified state and open items.
