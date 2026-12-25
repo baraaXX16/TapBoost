@@ -22,6 +22,9 @@ import rikka.shizuku.Shizuku;
 public final class Middleman {
     /** Delay between the real tap and the extra tap. 40 ms worked in the game. */
     public static final int GAP_MS = 40;
+    /** Helper supports 2 to 20 taps per tap. */
+    public static final int TAPS_MIN = 2;
+    public static final int TAPS_MAX = 20;
     /** The helper stops by itself after one day. The OFF button kills it sooner. */
     private static final int RUN_SECONDS = 86400;
     private static final String REMOTE = "/data/local/tmp/tm";
@@ -123,8 +126,11 @@ public final class Middleman {
             if (!out.contains("INSTALL_OK")) return fail("Could not copy the helper to the tablet.");
 
             // Stop an old copy, then start for one day. tm becomes the sh process.
+            int taps = ctx.getSharedPreferences("tapboost", Context.MODE_PRIVATE).getInt("taps", TAPS_MIN);
+            if (taps < TAPS_MIN) taps = TAPS_MIN;
+            if (taps > TAPS_MAX) taps = TAPS_MAX;
             String script = "for p in $(pidof tm); do kill -TERM $p; done; sleep 1; "
-                    + "exec " + REMOTE + " " + RUN_SECONDS + " " + GAP_MS + " 2>&1";
+                    + "exec " + REMOTE + " " + RUN_SECONDS + " " + GAP_MS + " " + taps + " 2>&1";
             final IRemoteProcess rp = svc.newProcess(new String[]{"sh", "-c", script}, null, null);
             final ParcelFileDescriptor pfd = rp.getInputStream();
             Thread reader = new Thread(new Runnable() {
@@ -135,7 +141,7 @@ public final class Middleman {
             });
             reader.setDaemon(true);
             reader.start();
-            TapState.log("Middleman starting...");
+            TapState.log("Middleman starting (" + taps + " taps, " + GAP_MS + " ms gap)...");
             return true;
         } catch (Throwable e) {
             return fail("Start failed: " + e);

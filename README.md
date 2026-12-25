@@ -1,8 +1,8 @@
 # Tap Boost
 
-Non-root tap helper for PvP games on Android. Each short tap becomes 2 fast taps
-at the same point (40 ms apart). A round ON/OFF side button turns it on and off.
-Drags, holds, camera swipes and the joystick work live and unchanged.
+Non-root tap helper for PvP games on Android. Each short tap becomes 2 to 20 fast
+taps at the same point (default 2, 40 ms apart). A round ON/OFF side button turns
+it on and off. Drags, holds, camera swipes and the joystick work live and unchanged.
 
 Two versions, same job:
 
@@ -29,13 +29,15 @@ Setup (one time):
    `adb shell ...` command.
 2. Open Tap Boost, tap ALLOW SHIZUKU, then Allow (choose "Allow all the time").
 3. Tap SHOW SIDE BUTTON. Allow "Display over other apps" if Android asks.
-4. Open your game. The round button stays on the right side. Tap it once: green
+4. In the app, move the "Taps per tap" slider (2 to 20, default 2). A new number
+   works the next time you turn the side button ON.
+5. Open your game. The round button stays on the right side. Tap it once: green
    ON. Tap again: grey OFF. Drag it up or down if it covers a button.
 
 - After a tablet restart Shizuku stops. Start Shizuku again; the permission is
   kept, so the side button works at once.
 - HIDE SIDE BUTTON removes the button and stops the helper.
-- The app always does 2 taps.
+- 20 is the top value the helper supports.
 
 ## PC program
 

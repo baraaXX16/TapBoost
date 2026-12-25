@@ -19,6 +19,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -119,7 +120,7 @@ public class MainActivity extends Activity {
                 + "2. Come back here and tap ALLOW SHIZUKU. Tap Allow on the Shizuku popup.\n"
                 + "3. Tap SHOW SIDE BUTTON. If Android asks, allow \"Display over other apps\".\n"
                 + "4. Open your game. The round button stays on the right side. Tap it once: it turns ON (green). Tap again: it turns OFF (grey). Drag it up or down if it covers a button.\n"
-                + "Every short tap becomes two taps with 40 ms between them. Swipes, camera drags and joystick movement pass through as they are.\n"
+                + "Every short tap becomes the number of taps you set (2 to 20, default 2) with 40 ms between them. Swipes, camera drags and joystick movement pass through as they are. A new number works the next time you turn the side button ON.\n"
                 + "\nNotes:\n"
                 + "- After a tablet restart Shizuku stops. Start Shizuku again, then the side button works.\n"
                 + "- Emergency stop: put 5 fingers on the screen at once. The helper turns off by itself.\n"
@@ -129,7 +130,35 @@ public class MainActivity extends Activity {
         step.setPadding(0, dp(12), 0, dp(10));
         root.addView(step);
 
-        // Test box: tap it with the side button ON. The number must go up by 2.
+        // Tap multiplier: 2 to 20 taps per short tap. Read again when the helper starts.
+        final TextView lblTaps = new TextView(this);
+        lblTaps.setTextColor(Color.parseColor("#D8D8DE"));
+        lblTaps.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        lblTaps.setPadding(0, dp(4), 0, 0);
+        lblTaps.setText("Taps per tap: " + clamp(prefs.getInt("taps", Middleman.TAPS_MIN), Middleman.TAPS_MIN, Middleman.TAPS_MAX));
+        root.addView(lblTaps);
+        SeekBar barTaps = new SeekBar(this);
+        barTaps.setMax(Middleman.TAPS_MAX - Middleman.TAPS_MIN);
+        barTaps.setProgress(clamp(prefs.getInt("taps", Middleman.TAPS_MIN), Middleman.TAPS_MIN, Middleman.TAPS_MAX) - Middleman.TAPS_MIN);
+        barTaps.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                int v = progress + Middleman.TAPS_MIN;
+                lblTaps.setText("Taps per tap: " + v);
+                prefs.edit().putInt("taps", v).apply();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        root.addView(barTaps, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
+
+        // Test box: tap it with the side button ON. The number must go up by the Taps value.
         testBox = new Button(this);
         testBox.setAllCaps(false);
         testBox.setText("TEST BOX\nTaps seen: 0");
@@ -202,7 +231,7 @@ public class MainActivity extends Activity {
 
         TextView foot = new TextView(this);
         foot.setText("Tap Boost uses Shizuku to run its helper with shell rights. It does not need root. Gap between taps: "
-                + Middleman.GAP_MS + " ms.");
+                + Middleman.GAP_MS + " ms. Taps per tap: 2 to 20.");
         foot.setTextColor(Color.parseColor("#77777F"));
         foot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         foot.setPadding(0, dp(12), 0, 0);
@@ -314,5 +343,9 @@ public class MainActivity extends Activity {
 
     private int dp(int v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
+    }
+
+    private static int clamp(int v, int lo, int hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
     }
 }

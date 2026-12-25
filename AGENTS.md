@@ -16,12 +16,14 @@ want, what is done and what is still open.
 The old "boxes" idea (accessibility service + blue boxes) is dropped. The user
 called it "horrible". Do not bring the boxes back.
 
-Two tools do the same job: **each short tap becomes 2 taps** (40 ms gap), and a
-**round ON/OFF side button** turns it on and off. Drags, holds, camera and the
-joystick work live, unchanged.
+Two tools do the same job: **each short tap becomes 2 to 20 taps** (default 2,
+40 ms gap), and a **round ON/OFF side button** turns it on and off. Drags, holds,
+camera and the joystick work live, unchanged.
 
 1. **Android app `TapBoost.apk`** - for Shizuku (no PC needed while playing).
-   A round floating side button opens the helper through Shizuku.
+   A round floating side button opens the helper through Shizuku. The app has a
+   "Taps per tap: 2 to 20" slider (pref `taps`, default 2). It is read when the
+   side button turns ON, so a new value works at the next ON.
 2. **PC program `TapBoostPC.exe`** - for a USB cable + PC (no Shizuku).
    A small always-on-top window with one big ON/OFF button.
 
@@ -61,8 +63,10 @@ same device.
   `/sdcard/Android/data/com.buffy.tapboost/files/tm`, then via Shizuku
   (`IShizukuService.Stub.asInterface(Shizuku.getBinder()).newProcess`) puts it
   in `/data/local/tmp/tm`, kills an old copy and starts
-  `exec tm 86400 40`. Reads stdout on a thread and tracks `on`/`starting`.
-  `Shizuku.pingBinder()` + `Shizuku.checkSelfPermission()` run on a watcher thread.
+  `exec tm 86400 40 <taps>` (`taps` from prefs, clamped 2..20; logged in
+  `Middleman starting (N taps, 40 ms gap)...`). Reads stdout on a thread and
+  tracks `on`/`starting`. `Shizuku.pingBinder()` + `Shizuku.checkSelfPermission()`
+  run on a watcher thread.
 - `src/com/buffy/tapboost/BoostService.java` - foreground service (type
   specialUse) with the round side button (`TYPE_APPLICATION_OVERLAY`). Draggable
   up/down; position saved as a fraction (`btnY`). Taps within 700 ms are ignored
@@ -70,7 +74,8 @@ same device.
   `onDestroy` stops the helper.
 - `src/com/buffy/tapboost/MainActivity.java` - status (Shizuku running, permission,
   side button, tap boost), buttons OPEN SHIZUKU / ALLOW SHIZUKU / SHOW SIDE
-  BUTTON / HIDE SIDE BUTTON, setup text, TEST BOX, log.
+  BUTTON / HIDE SIDE BUTTON, setup text, "Taps per tap" slider 2..20 (pref
+  `taps`), TEST BOX, log.
 - `src/com/buffy/tapboost/TapState.java` - log (tag `TapBoost`).
 - `AndroidManifest.xml` - SYSTEM_ALERT_WINDOW, FOREGROUND_SERVICE,
   FOREGROUND_SERVICE_SPECIAL_USE, POST_NOTIFICATIONS,
@@ -123,7 +128,13 @@ same device.
 - Shizuku after a tablet restart: Shizuku stops and must be started again
   (Wireless debugging in the Shizuku app, or the adb command it shows). The app
   then needs no new permission.
-- The app always uses 2 taps. `taps` 3..20 is only in the PC exe for now.
+- The helper itself clamps `taps` to 20 (v2 source: `if (taps > 20) taps = 20;`).
+  The user first asked 2..25, then said 2..20 is fine. If 25 is wanted later,
+  the helper needs a rebuild with a higher clamp; there is no ARM compiler on
+  the PC, the other agent supplies the binary.
+- The app slider was set to 5 and the log showed `Middleman starting (5 taps,
+  40 ms gap)...` and the helper started. The real count (TEST BOX +5) still
+  needs one real-finger tap by the user.
 
 ## Notes for testing
 
