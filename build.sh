@@ -25,15 +25,21 @@ echo "[build] aapt2 compile"
 "$AAPT2" compile --dir "$ROOT/res" -o "$OUT/res.zip"
 
 echo "[build] aapt2 link"
-"$AAPT2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" "$OUT/res.zip" --java "$OUT/gen" --min-sdk-version 26 --target-sdk-version 34
+"$AAPT2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" "$OUT/res.zip" -A "$ROOT/assets" --java "$OUT/gen" --min-sdk-version 26 --target-sdk-version 34
 
 echo "[build] javac"
+mapfile -t LIBS < <(find "$ROOT/libs" -name '*.jar' | sort)
+LIB_PATH=""
+for f in "${LIBS[@]}"; do
+  w=$(cygpath -w "$f" 2>/dev/null || echo "$f")
+  LIB_PATH="${LIB_PATH:+$LIB_PATH;}$w"
+done
 mapfile -t SRCS < <(find "$ROOT/src" "$OUT/gen" -name '*.java')
-"$JAVAC" -source 8 -target 8 -encoding UTF-8 -nowarn -Xlint:none -bootclasspath "$ANDROID_JAR" -d "$OUT/classes" "${SRCS[@]}"
+"$JAVAC" -source 8 -target 8 -encoding UTF-8 -nowarn -Xlint:none -bootclasspath "$ANDROID_JAR" -cp "$LIB_PATH" -d "$OUT/classes" "${SRCS[@]}"
 
 echo "[build] d8"
 mapfile -t CLS < <(find "$OUT/classes" -name '*.class')
-"$JAVA" -cp "$D8JAR" com.android.tools.r8.D8 --lib "$ANDROID_JAR" --min-api 26 --output "$OUT/dex" "${CLS[@]}"
+"$JAVA" -cp "$D8JAR" com.android.tools.r8.D8 --lib "$ANDROID_JAR" --min-api 26 --output "$OUT/dex" "${CLS[@]}" "${LIBS[@]}"
 
 echo "[build] package"
 cp "$OUT/base.apk" "$OUT/unaligned.apk"

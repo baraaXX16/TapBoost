@@ -5,111 +5,144 @@ want, what is done and what is still open.
 
 ## The user and the situation
 
-- The user plays PvP mobile games (Blockman GO was used for testing) on Android.
-- Devices: Samsung Galaxy Tab A11+ (tablet) and Samsung Galaxy A14 (phone).
-- The user does not root the device. The solution must stay non-root and permanent.
+- The user plays PvP mobile games (Blockman GO) on Android.
+- Devices: Samsung Galaxy Tab A11+ (SM-X230, arm64, Android 17) and Galaxy A14.
+- The user does not root the device. The tools must stay non-root and permanent.
 - The user tests on the real device and reports back.
 - The user writes in simple English. Reply in short, simple sentences.
 
-## What the user wants
+## What the user wants now
 
-1. **Double every tap with the lowest delay.** A tap in a box must become 2 fast taps
-   at the exact finger point. The user cares about the delay a lot: keep it as low
-   as possible. The tap count (default 2) and gap (default 4 ms) are adjustable.
-2. **Do not block other touches.** Moving and jumping with other fingers must keep
-   working. Touches outside the boxes go straight to the game, without delay.
-3. **Taps follow the finger.** It must work on moving targets (tap point = finger point).
-4. **Drags and holds in a box must work.** Camera look / scroll / hold buttons.
-   Drags and holds are replayed to the game after the finger lifts.
-5. **Free shape, not one rectangle.** Many boxes (up to 8) that you move, resize,
-   add and delete. The shape must be per game, because each game has a different HUD.
-6. **Lock.** Hide the handles so the shape stays fixed and does not cover the HUD.
+The old "boxes" idea (accessibility service + blue boxes) is dropped. The user
+called it "horrible". Do not bring the boxes back.
 
-## Android limits that shape the design (do not fight them)
+Two tools do the same job: **each short tap becomes 2 taps** (40 ms gap), and a
+**round ON/OFF side button** turns it on and off. Drags, holds, camera and the
+joystick work live, unchanged.
 
-- When the app sends a tap (accessibility gesture or any injection), Android cancels
-  a real finger that is held on the screen. The reverse is also true: a new real
-  finger cancels a sent gesture. A window that becomes NOT_TOUCHABLE in the middle
-  of a real gesture loses that gesture. This is why:
-  - taps are sent only right after a box finger lifts (`ZoneTouch` ACTION_UP);
-  - all boxes are set `FLAG_NOT_TOUCHABLE` before `dispatchGesture`, and made
-    touchable again in `onCompleted`/`onCancelled`;
-  - drags and holds are recorded, then sent as one stroke after lift. They cannot
-    be live.
-- A window-info change is asynchronous. The app waits 2 Choreographer frames plus
-  `LEAD_MS = 24` ms before `dispatchGesture`. Measured in LDPlayer on the TEST BOX:
-  2 frames + 24 ms delivered 24/24 taps; 2 frames + 16 ms failed sometimes.
-  **Do not lower `LEAD_MS` or the frame count without re-testing delivery.**
+1. **Android app `TapBoost.apk`** - for Shizuku (no PC needed while playing).
+   A round floating side button opens the helper through Shizuku.
+2. **PC program `TapBoostPC.exe`** - for a USB cable + PC (no Shizuku).
+   A small always-on-top window with one big ON/OFF button.
 
-## Code map
+## How it works (the "middleman")
 
-- `TapAccessibilityService.java`
-  - `buildOverlays()` - reads prefs, loads boxes (`boxes` = `x,y,w,h;...`), builds dock.
-  - `addZoneView/addZone/removeZone/toggleLock/applyLockTo` - box editing and lock.
-  - `saveZones/loadZones` - SharedPreferences `tapboost`.
-  - `repositionAll()` - on rotation: rescale boxes by the new/old screen ratio, clamp.
-  - `ZoneTouch` - tap (move < 10 dp and dur <= 250 ms) -> `fireBoost`;
-    move > slop -> `replayPath`; long press -> `replayPath` (held point).
-  - `fireBoost()` - N strokes at the finger point, each `TAP_MS` (12 ms) long,
-    gap = `gap` pref, first stroke starts at `LEAD_MS`.
-  - `sendGesture()` - closes boxes, waits 2 frames, `dispatchGesture`, watchdog.
-- `MainActivity.java` - status, "open accessibility settings" button, steps text,
-  2 sliders (taps 1-5, gap 0-40 ms step 2), TEST BOX (logs down/drag/up and taps),
-  log view (last 60 lines from `TapState.log`).
-- `TapState.java` - shared `running`/`added` flags and the log.
+`tapmid` (built from `tapmid.c`, source from the other agent) runs as the shell
+user (`/data/local/tmp/tm`). It grabs the real touchscreen (`EVIOCGRAB`), reads
+every finger, makes a virtual touchscreen through `/dev/uhid` and copies every
+finger to it. After each short tap (<= 200 ms, not moved) it sends one more tap
+at the same point.
 
-Prefs (`tapboost`): `taps` 1-6 (default 2), `gap` 0-60 ms (default 4),
-`boxes` string, `locked` bool. The service clamps wider than the sliders on purpose.
+- Usage: `tm [seconds=60] [gap_ms=10] [taps=2..20]`.
+- The extra tap comes `gap_ms` after the real finger lifts. **40 ms is the value
+  that works in Blockman GO.** 10 ms worked in the app TEST BOX but the game
+  ignored the extra tap.
+- A tap longer than 200 ms or moved = drag/hold, no extra tap.
+- 5 fingers at once = the helper stops itself (emergency stop).
+- The kernel removes the virtual touchscreen and releases the grab when the
+  helper dies, so touch goes back to normal at once.
+- Both tools start the helper for 86400 s (one day). OFF kills it sooner
+  (`kill -TERM`). The helper handles SIGTERM: it lifts all fingers, releases the
+  grab and prints `OFF. Most fingers seen: N`.
 
-## Verified state (LDPlayer, Android 14 emulator, in-app TEST BOX)
+Android limit that is already solved: only one input device may be "active" per
+window, so an app cannot add a second finger next to a real finger. The
+middleman avoids that by being the only input device: real fingers are copied
+to one virtual touchscreen, so the extra tap is just one more finger on the
+same device.
 
-- Tap in box -> log `BOOST 2 taps at x,y` -> TEST BOX counted 2 taps.
-- Drag in box -> `Swipe in box sent to game (N ms)` -> TEST BOX down/drag/up.
-- Hold in box -> `Hold in box sent to game (N ms)` -> TEST BOX down ... up.
-- ADD -> 2 boxes; X -> back to 1; LOCK -> handles hidden, UNLOCK -> shown.
-- Boxes over the app work and touches outside boxes go through as normal.
+## Repo layout
 
-## Not verified / open issues
+- `assets/tm` - the helper binary (arm64, 34496 bytes, v2 with `taps` arg).
+  Current sha256: d512ecd84372d40e5b54676a019170ac212fc1808a6f2fb030161d8e167991c8.
+- `libs/*.jar` - Shizuku API 13.1.5 (api, aidl, shared, provider; MIT) and
+  androidx.annotation. Downloaded from Maven; not built here.
+- `src/com/buffy/tapboost/Middleman.java` - Shizuku side: copies the asset to
+  `/sdcard/Android/data/com.buffy.tapboost/files/tm`, then via Shizuku
+  (`IShizukuService.Stub.asInterface(Shizuku.getBinder()).newProcess`) puts it
+  in `/data/local/tmp/tm`, kills an old copy and starts
+  `exec tm 86400 40`. Reads stdout on a thread and tracks `on`/`starting`.
+  `Shizuku.pingBinder()` + `Shizuku.checkSelfPermission()` run on a watcher thread.
+- `src/com/buffy/tapboost/BoostService.java` - foreground service (type
+  specialUse) with the round side button (`TYPE_APPLICATION_OVERLAY`). Draggable
+  up/down; position saved as a fraction (`btnY`). Taps within 700 ms are ignored
+  because the middleman doubles a tap on the button too. ON = green, OFF = grey.
+  `onDestroy` stops the helper.
+- `src/com/buffy/tapboost/MainActivity.java` - status (Shizuku running, permission,
+  side button, tap boost), buttons OPEN SHIZUKU / ALLOW SHIZUKU / SHOW SIDE
+  BUTTON / HIDE SIDE BUTTON, setup text, TEST BOX, log.
+- `src/com/buffy/tapboost/TapState.java` - log (tag `TapBoost`).
+- `AndroidManifest.xml` - SYSTEM_ALERT_WINDOW, FOREGROUND_SERVICE,
+  FOREGROUND_SERVICE_SPECIAL_USE, POST_NOTIFICATIONS,
+  moe.shizuku.manager.permission.API_V23; service; ShizukuProvider (authority
+  `com.buffy.tapboost.shizuku`).
+- `build.sh` - aapt2 (with `-A assets`) + javac (classpath from `libs/`) + d8
+  (our classes + libs jars) + zipalign + apksigner. Toolchain in
+  `$TAPBOOST_TOOLS` (default `/tmp/httpsbridge-tools`).
+- `pc/TapBoostPC.cs` - C# 5 WinForms (csc.exe from .NET Framework 4). Window:
+  tablet list + Find, big ON/OFF button, gap (default 40 ms), taps (2-20,
+  default 2), status, log. Finds adb: embedded copy in `%TEMP%\TapBoostPC`
+  (extracted from resources), then next to the exe, PATH, LDPlayer, platform-tools.
+  ON: push tm, chmod, kill old copy, start `tm 86400 gap taps`, find pid. OFF or
+  window close: `kill -TERM` + stop the local adb. Every 2 s it checks
+  `pidof tm` and shows ON if a helper is already running on the tablet.
+- `pc/build.sh` - csc.exe with `/res` for `assets/tm` and (if found in `$ADB_DIR`,
+  default LDPlayer) `adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`. Writes
+  `TapBoostPC.exe` (6.1 MB). adb is not committed; the exe falls back to
+  PATH/known folders.
+- Built files at the workspace root: `TapBoost.apk`, `TapBoostPC.exe`.
 
-- **Not tested on the real Samsung devices yet.** The user tests there.
-- **Not tested inside a real game.** LDPlayer set the service display info to
-  540x960, rotation 3 when the landscape game was in front. Then `buildOverlays()`
-  placed the boxes for 540x960 on a 960x540 screen. Also the service sometimes got
-  unbound when the game started in LDPlayer. Both may be LDPlayer-only. On a real
-  device, check first: do the boxes show in the right place over the game, and does
-  a tap in a box give 2 taps in the game?
-- `screenSize()` uses `Display.getRealSize` and falls back to
-  `WindowManager.getCurrentWindowMetrics`. On real phones `getRealSize` returns the
-  current-rotation size. If box positions are wrong on the device, log every
-  candidate (real size, current metrics, max metrics, mode, rotation) in the same
-  situation and pick a source that is right on both the device and the game.
-- `repositionAll()` rescales all boxes by the ratio W/oldW and H/oldH when the screen
-  size changes (rotation). Check this on the phone (portrait app -> landscape game).
-- The TEST BOX is low in a ScrollView. On small screens scroll down to see it.
+## Verified on the real tablet (SM-X230, Dec 24-25 2026)
 
-## How to test a change
+- Helper on the tablet through adb (`tm 180 40`): user confirmed in the game:
+  "great it works very well". Joystick held while tapping, camera swipes fine,
+  up to 4 fingers seen, clean OFF.
+- TEST BOX with the helper: each tap became 2 taps (+1 then +1, ~10 ms apart
+  with 10 ms gap). With 10 ms the game ignored the extra tap; with 40 ms the
+  game showed it.
+- PC exe (built Dec 25): finds R5GL15MNHZY; ON pushes helper, starts it
+  (`pidof tm` shows the pid, log `ON for 86400 seconds`), button turns ON;
+  OFF -> `OFF. Most fingers seen: 1`, no tm process, button OFF. Closing the
+  window stops the helper.
+- Android app on the tablet (Shizuku 13.6.0 installed, started via adb with the
+  command Shizuku shows: `adb shell /data/app/.../lib/arm64/libshizuku.so`,
+  started from the Shizuku screen "Start by connecting to a computer" >
+  "View command"). Permission "Allow all the time" granted to Tap Boost.
+  Side button shown (round, right edge, grey OFF) -> tap: log `Install:
+  INSTALL_OK`, `tm: Screen 1199 x 1919 ...`, `tm: ON for 86400 seconds`,
+  button green ON, status `Tap boost: ON (extra taps are added)`; tap again:
+  `tm: OFF. Most fingers seen: 0`, `Middleman is off.`, no tm process.
+  The 3 s countdown means the button is still tappable for 3 s after ON.
 
-1. Build: `bash build.sh` (needs JDK + Android build-tools; see README).
-2. Install and turn on the service:
-   `adb install -r TapBoost.apk`, start the app, enable "Tap Boost" in accessibility.
-   On Samsung Android 13+: Settings > Apps > Tap Boost > 3 dots > Allow restricted
-   settings, then the switch works.
-3. On the TEST BOX (drag the box over it if needed):
-   - tap in the box -> TEST BOX "Taps seen" +2, log shows `BOOST 2 taps at x,y`;
-   - drag in the box -> TEST BOX down/drag/up;
-   - hold in the box -> TEST BOX down/up after you lift.
-4. In LDPlayer: `settings delete secure enabled_accessibility_services` before
-   reinstall, `pm clear` after install, then `settings put secure
-   enabled_accessibility_services com.buffy.tapboost/com.buffy.tapboost.TapAccessibilityService`
-   and `accessibility_enabled 1`. LDPlayer's fixed-rotation display makes the game
-   test unreliable.
-5. Clear the log first ("Clear log") so the result is easy to read.
+## Not verified yet
+
+- A real finger on the tablet through the **app** path: tap the round button
+  ON, open the game, tap. The helper is the same and was already proven in the
+  game through adb, so it should work; the user must confirm.
+- Galaxy A14 (arm64 too; same APK).
+- Shizuku after a tablet restart: Shizuku stops and must be started again
+  (Wireless debugging in the Shizuku app, or the adb command it shows). The app
+  then needs no new permission.
+- The app always uses 2 taps. `taps` 3..20 is only in the PC exe for now.
+
+## Notes for testing
+
+- adb: `/c/LDPlayer/LDPlayer14/adb.exe`. Two devices may show up (tablet +
+  LDPlayer emulator): always use `-s R5GL15MNHZY`.
+- `adb shell input tap` is injected at the InputManager level, so the helper
+  does NOT see it and does not double it. Use it to press app buttons and the
+  side button (center: screen 1199x1919, density 240 -> about (1148, 959)).
+- `adb shell pidof tm` shows whether the helper runs. `logcat -d -s TapBoost`
+  shows its lines (`tm: ...`).
+- Shizuku can be started from adb without the UI: open Shizuku app, "View
+  command", run the shown `adb shell /data/app/.../libshizuku.so` line. A
+  background shell that exits is fine; `shizuku_server` stays.
+- On the tablet the game keeps itself in front over Shizuku's UI; leave the game
+  first (HOME) to use Shizuku's screens.
 
 ## Rules for changes
 
-- Keep it non-root. Do not read screen content. Do not add third-party libraries:
-  the build is a plain `javac` + `d8` against `android.jar`.
-- Do not add the keystore, APKs or the `build/` folder to git.
-- When you change timing (`LEAD_MS`, `TAP_MS`, frame wait) or the gesture path,
-  re-test delivery on the TEST BOX and say what you measured.
+- Keep it non-root. Do not read screen content. Do not add other libraries
+  (the build is plain javac + d8 + csc).
+- Do not commit APKs, exe files, the keystore, `build/` or adb binaries.
 - Keep replies short and simple.

@@ -1,63 +1,68 @@
 # Tap Boost
 
-Non-root Android tap helper for games. It shows blue "boost boxes" over other apps.
-A tap inside a box becomes several fast taps at the same finger point (default: 2 taps).
-You can build any shape with up to 8 boxes and lock it so the boxes do not cover your HUD.
+Non-root tap helper for PvP games on Android. Each short tap becomes 2 fast taps
+at the same point (40 ms apart). A round ON/OFF side button turns it on and off.
+Drags, holds, camera swipes and the joystick work live and unchanged.
 
-No root. The app does not read the screen.
+Two versions, same job:
+
+- **`TapBoost.apk`** (Android app) - uses Shizuku, so no PC is needed while playing.
+- **`TapBoostPC.exe`** (Windows) - uses a USB cable and the PC. No Shizuku.
+
+No root. The tools do not read the screen. No boxes to set up.
 
 ## How it works
 
-- The boxes are `TYPE_ACCESSIBILITY_OVERLAY` windows of an accessibility service.
-- A short tap in a box is recorded. When the finger lifts, the boxes become
-  `FLAG_NOT_TOUCHABLE`, and the app sends N taps at the finger point with
-  `dispatchGesture`. When the gesture ends, the boxes become touchable again.
-- A drag in a box is recorded as a path. A long press is recorded as a held point.
-  The app sends that path or point to the game right after the finger lifts.
-- Touches outside all boxes are never taken by the app.
+A small helper (`tm`, from `tapmid.c`) runs with shell rights. It takes over the
+real touchscreen, makes a virtual touchscreen, and copies every finger to it.
+After each short tap (not moved, 200 ms or less) it adds one more tap at the
+same point. A long press or a drag gets no extra tap. 5 fingers at once stop
+the helper by itself.
 
-## Limits (Android, not bugs)
+## Android app (Shizuku)
 
-- The system cancels a finger that is held on the screen when the app sends a tap.
-  So the taps fly right after the finger lifts, and you must not tap a box while
-  another finger is held on the screen.
-- Drags and holds inside a box arrive after the finger lifts. They are not live.
-- Some games ignore gestures sent by an accessibility service.
+Setup (one time):
 
-## Controls
+1. Install Shizuku. Start it: easiest is Wireless debugging in Developer options
+   and "Start via wireless debugging" in Shizuku. With a PC, open the Shizuku
+   screen "Start by connecting to a computer" > "View command" and run the shown
+   `adb shell ...` command.
+2. Open Tap Boost, tap ALLOW SHIZUKU, then Allow (choose "Allow all the time").
+3. Tap SHOW SIDE BUTTON. Allow "Display over other apps" if Android asks.
+4. Open your game. The round button stays on the right side. Tap it once: green
+   ON. Tap again: grey OFF. Drag it up or down if it covers a button.
 
-- `ADD` - add a box (max 8).
-- `MOVE` (top-left handle) - drag to move a box.
-- `SIZE` (bottom-right handle) - drag to resize a box.
-- `X` (top-right handle) - delete a box (at least one box stays).
-- `LOCK` / `UNLOCK` - hide or show the handles. Locked boxes stay fixed.
-- In the app: sliders for "Taps per click" (1-5) and "Gap between taps" (0-40 ms),
-  a TEST BOX for testing, and a log.
+- After a tablet restart Shizuku stops. Start Shizuku again; the permission is
+  kept, so the side button works at once.
+- HIDE SIDE BUTTON removes the button and stops the helper.
+- The app always does 2 taps.
 
-Settings are saved in SharedPreferences `tapboost`:
-`taps`, `gap`, `boxes` (`x,y,w,h;...` in pixels), `locked`.
+## PC program
+
+1. Connect the tablet with a USB cable, USB debugging on. (adb.exe is inside the
+   exe; it also looks in LDPlayer, platform-tools and PATH.)
+2. Run `TapBoostPC.exe`. Pick the tablet if the list shows more than one.
+3. Tap OFF -> ON. The button turns green: all short taps on the tablet become
+   the set number of taps (Taps 2-20, default 2; Gap default 40 ms).
+4. Tap ON -> OFF to stop. Closing the window also stops the helper.
+   If you unplug the cable while it is ON, the helper keeps running: stop it by
+   tapping again after you plug back in, or put 5 fingers on the tablet at once.
+
+Settings take effect the next time you turn it on.
 
 ## Build
 
-`build.sh` uses a JDK and Android SDK build-tools (aapt2, zipalign, d8, apksigner)
-and a platform `android.jar`. Set `TAPBOOST_TOOLS` to a folder that holds `jdk/`
-and `sdk/` (default: `/tmp/httpsbridge-tools`).
+Android: `bash build.sh` (JDK + Android build-tools + android.jar; see script).
+It uses the Shizuku jars in `libs/` and the helper in `assets/tm`.
 
-```
-bash build.sh
-```
+Windows: `bash pc/build.sh` (uses csc.exe from .NET Framework). Put `adb.exe`,
+`AdbWinApi.dll`, `AdbWinUsbApi.dll` in `$ADB_DIR` (default LDPlayer) to embed
+them; otherwise the exe uses adb from PATH or next to itself.
 
-The script creates `tapboost.keystore` if it is missing and writes `TapBoost.apk`.
-`tapboost.keystore` is not in git. Each builder makes their own key.
+## Limits
 
-## Project layout
+- The extra tap needs 40 ms in games. A shorter gap (10 ms) worked in the app
+  TEST BOX but the game ignored it.
+- Both tools use the helper for one day. Restart it after that.
 
-- `src/com/buffy/tapboost/TapAccessibilityService.java` - boxes, dock, tap boost,
-  drag/hold replay.
-- `src/com/buffy/tapboost/MainActivity.java` - setup screen, sliders, TEST BOX, log.
-- `src/com/buffy/tapboost/TapState.java` - shared status and log.
-- `res/` - strings and the accessibility service config.
-- `AndroidManifest.xml` - minSdk 26, targetSdk 34.
-- `build.sh`, `add_dex.py` - build and sign script.
-
-Read `AGENTS.md` for the full user context, the verified state and the open issues.
+Read `AGENTS.md` for the full context, verified state and open items.

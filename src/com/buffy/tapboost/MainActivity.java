@@ -1,11 +1,14 @@
 package com.buffy.tapboost;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -16,8 +19,10 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity {
     private SharedPreferences prefs;
@@ -35,10 +40,24 @@ public class MainActivity extends Activity {
         }
     };
 
+    private final Shizuku.OnRequestPermissionResultListener permListener =
+            new Shizuku.OnRequestPermissionResultListener() {
+                @Override
+                public void onRequestPermissionResult(int requestCode, int grantResult) {
+                    TapState.log("Shizuku permission: "
+                            + (grantResult == PackageManager.PERMISSION_GRANTED ? "allowed" : "denied"));
+                }
+            };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("tapboost", MODE_PRIVATE);
+        Middleman.startWatcher();
+        try {
+            Shizuku.addRequestPermissionResultListener(permListener);
+        } catch (Throwable ignored) {
+        }
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.parseColor("#17171B"));
@@ -56,7 +75,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("Floating tap helper for games. Each tap in a blue box becomes 2 fast taps at your finger. Make any shape with many boxes and lock it. No root. It does not read the screen.");
+        sub.setText("Adds one more tap after your finger. One round side button on the screen turns it ON and OFF while you play. Drags, holds and the joystick work as usual. No root. It does not read your screen.");
         sub.setTextColor(Color.parseColor("#B0B0B8"));
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         sub.setPadding(0, dp(6), 0, dp(16));
@@ -65,73 +84,52 @@ public class MainActivity extends Activity {
         txtStatus = new TextView(this);
         txtStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         txtStatus.setTypeface(Typeface.DEFAULT_BOLD);
-        txtStatus.setPadding(0, 0, 0, dp(10));
+        txtStatus.setPadding(0, 0, 0, dp(12));
         root.addView(txtStatus);
 
-        Button enable = new Button(this);
-        enable.setAllCaps(false);
-        enable.setText("OPEN ACCESSIBILITY SETTINGS");
-        enable.setTextColor(Color.WHITE);
-        enable.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        enable.setTypeface(Typeface.DEFAULT_BOLD);
-        GradientDrawable eb = new GradientDrawable();
-        eb.setCornerRadius(dp(14));
-        eb.setColor(Color.parseColor("#2F6FE0"));
-        enable.setBackground(eb);
-        enable.setOnClickListener(new View.OnClickListener() {
+        addButton(root, "OPEN SHIZUKU", "#2F6FE0", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                try {
-                    startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                } catch (Exception e) {
-                    TapState.log("Could not open accessibility settings: " + e);
-                }
+                openShizuku();
             }
         });
-        root.addView(enable, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(58)));
+        addButton(root, "ALLOW SHIZUKU", "#2F6FE0", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                askShizuku();
+            }
+        });
+        addButton(root, "SHOW SIDE BUTTON", "#2E9E4F", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showButton();
+            }
+        });
+        addButton(root, "HIDE SIDE BUTTON", "#55555E", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                stopService(new Intent(MainActivity.this, BoostService.class));
+                TapState.log("Side button hidden.");
+            }
+        });
 
         TextView step = new TextView(this);
-        step.setText("1. Open the settings and turn on Tap Boost under \"Installed apps\" or \"Downloaded apps\".\n"
-                + "2. Come back here. Blue boxes appear. Tap ADD to add a new box. Use many boxes to make any shape you need.\n"
-                + "3. Drag MOVE to move a box. Drag SIZE to change its size. Tap X to delete a box.\n"
-                + "4. Put boxes only where you tap to hit. Keep boxes off your HUD (buttons, map, bars). The HUD is different in each game, so make your own shape for each game.\n"
-                + "5. Tap LOCK when the shape is right. The handles go away, so you cannot move a box by mistake. Tap UNLOCK to edit again.\n"
-                + "6. Tap inside a box: it sends 2 fast taps at your finger point. Drag or hold inside a box: the app sends that drag or hold to the game right after you lift your finger (look / camera / hold buttons).\n"
-                + "Note: do not tap in a box while you hold another finger on the screen. Android cancels a held finger when the app sends a tap.");
+        step.setText("Setup (one time):\n"
+                + "1. Install Shizuku if it is not on the tablet. Open it and start it. Easiest way: turn on Wireless debugging in Developer options, then in Shizuku tap \"Start via wireless debugging\". With a PC you can also start it with the command Shizuku shows for ADB.\n"
+                + "2. Come back here and tap ALLOW SHIZUKU. Tap Allow on the Shizuku popup.\n"
+                + "3. Tap SHOW SIDE BUTTON. If Android asks, allow \"Display over other apps\".\n"
+                + "4. Open your game. The round button stays on the right side. Tap it once: it turns ON (green). Tap again: it turns OFF (grey). Drag it up or down if it covers a button.\n"
+                + "Every short tap becomes two taps with 40 ms between them. Swipes, camera drags and joystick movement pass through as they are.\n"
+                + "\nNotes:\n"
+                + "- After a tablet restart Shizuku stops. Start Shizuku again, then the side button works.\n"
+                + "- Emergency stop: put 5 fingers on the screen at once. The helper turns off by itself.\n"
+                + "- If you turn the side button OFF, the helper stops too.");
         step.setTextColor(Color.parseColor("#C8C8CE"));
         step.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        step.setPadding(0, dp(10), 0, dp(10));
+        step.setPadding(0, dp(12), 0, dp(10));
         root.addView(step);
 
-        // Settings sliders.
-        final TextView lblTaps = label(root, "Taps per click: 2");
-        final SeekBar barTaps = seek(root, 4);
-        barTaps.setProgress(clamp(prefs.getInt("taps", 2), 1, 5) - 1);
-        lblTaps.setText("Taps per click: " + (barTaps.getProgress() + 1));
-
-        final TextView lblGap = label(root, "Gap between taps: 4 ms");
-        final SeekBar barGap = seek(root, 20);
-        barGap.setProgress(clamp(prefs.getInt("gap", 4) / 2, 0, 20));
-        lblGap.setText("Gap between taps: " + (barGap.getProgress() * 2) + " ms");
-
-        barTaps.setOnSeekBarChangeListener(new SimpleSeek() {
-            @Override
-            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                int v = progress + 1;
-                lblTaps.setText("Taps per click: " + v);
-                prefs.edit().putInt("taps", v).apply();
-            }
-        });
-        barGap.setOnSeekBarChangeListener(new SimpleSeek() {
-            @Override
-            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                int v = progress * 2;
-                lblGap.setText("Gap between taps: " + v + " ms");
-                prefs.edit().putInt("gap", v).apply();
-            }
-        });
-
-        // Test box: drag the blue box over this test box, then tap inside the blue box.
+        // Test box: tap it with the side button ON. The number must go up by 2.
         testBox = new Button(this);
         testBox.setAllCaps(false);
         testBox.setText("TEST BOX\nTaps seen: 0");
@@ -151,7 +149,7 @@ public class MainActivity extends Activity {
             }
         });
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(110));
-        tlp.topMargin = dp(10);
+        tlp.topMargin = dp(6);
         testBox.setOnTouchListener(new View.OnTouchListener() {
             private float dx, dy;
             private boolean movedLog;
@@ -203,8 +201,8 @@ public class MainActivity extends Activity {
         root.addView(txtLog);
 
         TextView foot = new TextView(this);
-        foot.setText("Samsung / Android 13 and newer: if the service switch is greyed out, open Settings > Apps > Tap Boost > menu (3 dots) > Allow restricted settings.\n"
-                + "Some games ignore taps made this way. If that happens, the app cannot help in that game.");
+        foot.setText("Tap Boost uses Shizuku to run its helper with shell rights. It does not need root. Gap between taps: "
+                + Middleman.GAP_MS + " ms.");
         foot.setTextColor(Color.parseColor("#77777F"));
         foot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         foot.setPadding(0, dp(12), 0, 0);
@@ -213,42 +211,82 @@ public class MainActivity extends Activity {
         setContentView(scroll);
     }
 
-    private abstract static class SimpleSeek implements SeekBar.OnSeekBarChangeListener {
-        @Override
-        public void onStartTrackingTouch(SeekBar seekBar) {
+    private void addButton(LinearLayout root, String text, String color, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setText(text);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(14));
+        bg.setColor(Color.parseColor(color));
+        b.setBackground(bg);
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
+        lp.bottomMargin = dp(10);
+        root.addView(b, lp);
+    }
+
+    private void openShizuku() {
+        Intent i = new Intent();
+        i.setComponent(new ComponentName("moe.shizuku.privileged.api", "moe.shizuku.manager.MainActivity"));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(i);
+        } catch (Exception e) {
+            try {
+                Intent p = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=moe.shizuku.privileged.api"));
+                p.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(p);
+            } catch (Exception e2) {
+                TapState.log("Shizuku is not installed. Install it first.");
+                Toast.makeText(this, "Install Shizuku first", Toast.LENGTH_LONG).show();
+            }
         }
+    }
 
-        @Override
-        public void onStopTrackingTouch(SeekBar seekBar) {
+    private void askShizuku() {
+        if (!Middleman.shizukuRunning()) {
+            TapState.log("Shizuku is not running. Tap OPEN SHIZUKU and start it.");
+            return;
+        }
+        if (Middleman.shizukuAllowed()) {
+            TapState.log("Shizuku permission already allowed.");
+            return;
+        }
+        try {
+            Shizuku.requestPermission(1);
+        } catch (Throwable e) {
+            TapState.log("Permission request failed: " + e);
         }
     }
 
-    private static int clamp(int v, int lo, int hi) {
-        return v < lo ? lo : (v > hi ? hi : v);
-    }
-
-    private TextView label(LinearLayout root, String text) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextColor(Color.parseColor("#D8D8DE"));
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        tv.setPadding(0, dp(6), 0, 0);
-        root.addView(tv);
-        return tv;
-    }
-
-    private SeekBar seek(LinearLayout root, int max) {
-        SeekBar sb = new SeekBar(this);
-        sb.setMax(max);
-        root.addView(sb, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
-        return sb;
+    private void showButton() {
+        if (!Settings.canDrawOverlays(this)) {
+            TapState.log("Allow 'Display over other apps', then tap SHOW SIDE BUTTON again.");
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                TapState.log("Could not open overlay settings: " + e);
+            }
+            return;
+        }
+        startForegroundService(new Intent(this, BoostService.class));
+        TapState.log("Side button shown. Drag it up or down. Tap it to turn ON or OFF.");
     }
 
     private void refresh() {
-        boolean on = TapState.running;
-        txtStatus.setText(on ? "Accessibility service: ON   |   taps sent: " + TapState.added
-                : "Accessibility service: OFF");
-        txtStatus.setTextColor(Color.parseColor(on ? "#7FE08F" : "#FF8A80"));
+        boolean run = Middleman.shizukuRunning();
+        boolean allow = Middleman.shizukuAllowed();
+        String s = "Shizuku: " + (run ? "running" : "not running") + "\n"
+                + "Shizuku permission: " + (allow ? "allowed" : "not allowed") + "\n"
+                + "Side button: " + (BoostService.shown ? "shown" : "hidden") + "\n"
+                + "Tap boost: " + (Middleman.on ? "ON (extra taps are added)"
+                : (Middleman.starting ? "starting..." : "OFF"));
+        txtStatus.setText(s);
+        txtStatus.setTextColor(Color.parseColor(Middleman.on ? "#7FE08F" : (allow ? "#E8E8EE" : "#FFB74D")));
         String log = TapState.getLogText();
         txtLog.setText(log.isEmpty() ? "No activity yet." : log);
     }
@@ -263,6 +301,15 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(refresher);
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            Shizuku.removeRequestPermissionResultListener(permListener);
+        } catch (Throwable ignored) {
+        }
+        super.onDestroy();
     }
 
     private int dp(int v) {
